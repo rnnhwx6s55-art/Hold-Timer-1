@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hold Timer">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hold Timer</title>
+<style>
+  :root{
+    --bg:#eef2f8; --panel:#ffffff; --panel-2:#f6f8fc; --border:#d7e0ea;
+    --ink:#12233f; --ink-soft:#5b6b82; --ink-faint:#8c9bb0;
+    --accent:#c8791b; --accent-soft:#fbead0; --accent-ink:#7a4a0c;
+    --good:#1e8a5f; --good-soft:#e2f4ec;
+    --bad:#b4460a; --bad-soft:#fbe7de;
+    --track:#1b3a63; --wind:#b4342a;
+    --header:#12233f; --header-ink:#eef2f8;
+    --grid:#e2e8f0; --shadow:0 1px 2px rgba(18,35,63,.06),0 6px 20px -8px rgba(18,35,63,.12);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0a121f; --panel:#101a2c; --panel-2:#0c1524; --border:#25334c;
+      --ink:#e7eef7; --ink-soft:#9fb0c5; --ink-faint:#6d7f99;
+      --accent:#e4a94a; --accent-soft:#2a2010; --accent-ink:#f3cb8b;
+      --good:#43c58a; --good-soft:#0f2a20;
+      --bad:#e2725a; --bad-soft:#341c14;
+      --track:#7fb3ec; --wind:#e2725a;
+      --header:#0a1526; --header-ink:#e7eef7;
+      --grid:#1c2a41; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 26px -10px rgba(0,0,0,.55);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0a121f; --panel:#101a2c; --panel-2:#0c1524; --border:#25334c;
+    --ink:#e7eef7; --ink-soft:#9fb0c5; --ink-faint:#6d7f99;
+    --accent:#e4a94a; --accent-soft:#2a2010; --accent-ink:#f3cb8b;
+    --good:#43c58a; --good-soft:#0f2a20;
+    --bad:#e2725a; --bad-soft:#341c14;
+    --track:#7fb3ec; --wind:#e2725a;
+    --header:#0a1526; --header-ink:#e7eef7;
+    --grid:#1c2a41; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 26px -10px rgba(0,0,0,.55);
+    color-scheme: dark;
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,"SF Pro Text",system-ui,sans-serif,system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    padding-left:max(16px, env(safe-area-inset-left,0px));
+    padding-right:max(16px, env(safe-area-inset-right,0px));
+  }
+  h1,h2,h3,.disp{ font-family:-apple-system,"SF Pro Display",system-ui,sans-serif,system-ui,sans-serif; letter-spacing:.01em; }
+  .num{ font-variant-numeric: tabular-nums; font-feature-settings:"tnum" 1; }
+  .mono{ font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace,-apple-system,"SF Pro Text",system-ui,sans-serif,monospace; font-variant-numeric: tabular-nums; }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky; top:env(safe-area-inset-top,0px); z-index:40;
+    margin:0 -16px; padding:10px 16px calc(10px + env(safe-area-inset-top,0px));
+    padding-top:calc(10px + env(safe-area-inset-top,0px));
+    background:var(--header); color:var(--header-ink);
+    display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+    box-shadow:0 2px 10px rgba(0,0,0,.18);
+  }
+  .brand{ display:flex; align-items:baseline; gap:8px; margin-right:auto; }
+  .brand .mark{ width:10px;height:10px;border-radius:2px;background:var(--accent); transform:rotate(45deg); flex:none; }
+  .brand h1{ font-size:20px; font-weight:700; margin:0; text-transform:uppercase; letter-spacing:.06em; }
+  .brand small{ color:#aebcd0; font-size:11px; text-transform:uppercase; letter-spacing:.08em; }
+  .status-pill{
+    display:flex; align-items:center; gap:10px; padding:6px 14px; border-radius:999px;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14);
+  }
+  .status-pill .dot{ width:9px;height:9px;border-radius:50%; background:var(--good); box-shadow:0 0 0 3px rgba(67,197,138,.18);}
+  .status-pill.bad .dot{ background:var(--bad); box-shadow:0 0 0 3px rgba(226,114,90,.2);}
+  .status-pill .exit{ font-size:19px; font-weight:600; }
+  .status-pill .label{ font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:#aebcd0; }
+  .theme-btn{
+    border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.05); color:var(--header-ink);
+    border-radius:8px; padding:7px 10px; font-size:12px; font-family:inherit; cursor:pointer;
+    text-transform:uppercase; letter-spacing:.06em;
+  }
+
+  /* ---------- layout ---------- */
+  .app{ display:grid; grid-template-columns: 320px 1fr; gap:16px; align-items:start; padding:16px 0 40px; max-width:1400px; margin:0 auto; }
+  @media (max-width: 880px){ .app{ grid-template-columns: 1fr; } }
+
+  .panel{
+    background:var(--panel); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow);
+    overflow:hidden;
+  }
+  .panel-head{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:10px 14px; background:var(--header); color:var(--header-ink);
+  }
+  .panel-head h2{ margin:0; font-size:15px; text-transform:uppercase; letter-spacing:.07em; font-weight:600; }
+  .panel-head .tag{ font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:#aebcd0; border:1px solid rgba(255,255,255,.2); padding:2px 7px; border-radius:999px; }
+  .panel-body{ padding:14px; }
+  .stack{ position:sticky; top:calc(64px + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; gap:16px; }
+  .main{ display:flex; flex-direction:column; gap:16px; min-width:0; }
+
+  /* ---------- inputs ---------- */
+  .field{ display:flex; flex-direction:column; gap:4px; margin-bottom:12px; }
+  .field:last-child{ margin-bottom:0; }
+  .field label{ font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft); font-weight:600; }
+  .field .row{ display:flex; align-items:center; gap:8px; }
+  .field input[type=number], .field input[type=text], .field select{
+    width:100%; border:1px solid var(--border); background:var(--panel-2); color:var(--ink);
+    border-radius:9px; padding:10px 11px; font-size:16px; font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace,monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .field input:focus, .field select:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+  .field .unit{ font-size:12px; color:var(--ink-faint); white-space:nowrap; }
+  .field .hint{ font-size:11px; color:var(--ink-faint); }
+  .field label .hint-inline{ text-transform:none; letter-spacing:normal; font-weight:500; color:var(--ink-faint); }
+  .seg{ display:flex; border:1px solid var(--border); border-radius:9px; overflow:hidden; }
+  .seg button{
+    flex:1; border:none; background:var(--panel-2); color:var(--ink-soft); padding:10px 6px; font-size:13px;
+    font-family:-apple-system,"SF Pro Text",system-ui,sans-serif; font-weight:600; cursor:pointer; border-right:1px solid var(--border);
+  }
+  .seg button:last-child{ border-right:none; }
+  .seg button.on{ background:var(--accent); color:#1a1204; }
+  .stepper{ display:flex; align-items:center; gap:8px; }
+  .stepper button{
+    width:36px; height:36px; border-radius:9px; border:1px solid var(--border); background:var(--panel-2);
+    color:var(--ink); font-size:18px; font-weight:700; cursor:pointer;
+  }
+  .stepper .val{ flex:1; text-align:center; font-size:18px; font-weight:700; font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace,monospace; }
+
+  /* ---------- tables ---------- */
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  th,td{ padding:7px 8px; border-bottom:1px solid var(--grid); text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child{ text-align:left; white-space:normal; }
+  thead th{ background:var(--panel-2); color:var(--ink-soft); font-weight:600; text-transform:uppercase; font-size:10.5px; letter-spacing:.05em; position:sticky; top:0; }
+  tbody tr:last-child td{ border-bottom:none; }
+  .keyrow td{ background:var(--accent-soft); font-weight:600; }
+  .keyrow td:first-child{ color:var(--accent-ink); }
+  .selcol{ background:var(--good-soft); }
+  .tablewrap{ overflow-x:auto; border-radius:10px; border:1px solid var(--border); }
+  td.na{ color:var(--ink-faint); font-style:italic; }
+  .actual-input{
+    width:76px; border:1px solid var(--border); border-radius:7px; padding:5px 6px; font-size:13px;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace,monospace; background:var(--panel-2); color:var(--ink); text-align:center;
+  }
+  .actual-input:focus{ outline:2px solid var(--accent); }
+  .pattern-row.dim td{ color:var(--ink-faint); }
+  .variance.pos{ color:var(--bad); font-weight:600; }
+  .variance.neg{ color:var(--good); font-weight:600; }
+
+  /* ---------- kv grid ---------- */
+  .kv{ display:grid; grid-template-columns:1fr auto; gap:6px 12px; font-size:13.5px; }
+  .kv .k{ color:var(--ink-soft); }
+  .kv .v{ font-weight:600; text-align:right; }
+  .kv .v.big{ font-size:20px; }
+  .kv .divider{ grid-column:1/-1; height:1px; background:var(--grid); margin:4px 0; }
+  .kv .sec{ grid-column:1/-1; font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-faint); margin-top:6px; }
+
+  .status-badge{ display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+  .status-badge.good{ background:var(--good-soft); color:var(--good); }
+  .status-badge.bad{ background:var(--bad-soft); color:var(--bad); }
+
+  .note{ font-size:12px; color:var(--ink-soft); line-height:1.5; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border); }
+  .note b{ color:var(--ink); }
+
+  .diagram-wrap{ background:var(--panel-2); border-radius:10px; border:1px solid var(--border); overflow:hidden; }
+  svg{ display:block; width:100%; height:auto; }
+
+  .legend{ display:flex; gap:14px; flex-wrap:wrap; margin-top:10px; font-size:11.5px; color:var(--ink-soft); }
+  .legend span{ display:inline-flex; align-items:center; gap:6px; }
+  .legend i{ width:14px; height:3px; border-radius:2px; display:inline-block; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><span class="mark"></span><div><h1>Hold Timer</h1><br><small>LNAV holding pattern planner</small></div></div>
+  <div class="status-pill" id="statusPill">
+    <div><div class="label">Leaves hold</div><div class="exit num" id="pillExit">--:--:--</div></div>
+    <div class="dot"></div>
+    <div><div class="label">Status</div><div class="exit" id="pillStatus" style="font-size:14px">--</div></div>
+  </div>
+  <button class="theme-btn" id="themeBtn" type="button">Theme: Auto</button>
+</div>
+
+<div class="app">
+  <!-- ===================== LEFT: INPUTS ===================== -->
+  <div class="stack">
+    <div class="panel">
+      <div class="panel-head"><h2>Inputs</h2><span class="tag">live</span></div>
+      <div class="panel-body">
+        <div class="field">
+          <label for="tas">True airspeed</label>
+          <div class="row"><input type="number" id="tas" value="220" inputmode="numeric"><span class="unit">kt</span></div>
+        </div>
+        <div class="field">
+          <label>TAS calculator <span class="hint-inline">(optional)</span></label>
+          <div class="row"><input type="number" id="tasAlt" value="6000" inputmode="numeric" placeholder="Pressure alt"><span class="unit">ft alt</span></div>
+          <div class="row"><input type="number" id="tasIas" value="200" inputmode="numeric" placeholder="IAS"><span class="unit">kt IAS</span></div>
+          <div class="row"><input type="number" id="tasOat" value="5" inputmode="numeric" placeholder="OAT"><span class="unit">&deg;C OAT</span></div>
+          <div class="hint" id="tasCalcHint">Auto-fills TAS above from altitude + IAS + OAT (ISA standard atmosphere). Clear IAS, or edit TAS directly, to enter TAS manually.</div>
+        </div>
+        <div class="field">
+          <label for="windDir">Wind direction (from, true)</label>
+          <div class="row"><input type="number" id="windDir" value="350" inputmode="numeric"><span class="unit">&deg;T</span></div>
+        </div>
+        <div class="field">
+          <label for="windSpd">Wind speed</label>
+          <div class="row"><input type="number" id="windSpd" value="70" inputmode="numeric"><span class="unit">kt</span></div>
+        </div>
+        <div class="field">
+          <label for="cin">Inbound course (true)</label>
+          <div class="row"><input type="number" id="cin" value="90" inputmode="numeric"><span class="unit">&deg;T</span></div>
+          <div class="hint">Outbound (reciprocal): <span class="mono" id="coutDisp">270&deg;</span></div>
+        </div>
+        <div class="field">
+          <label>Turn direction</label>
+          <div class="seg" id="turnDirSeg">
+            <button data-val="Right" class="on" type="button">Right</button>
+            <button data-val="Left" type="button">Left</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="bank">Max bank angle</label>
+          <div class="row"><input type="number" id="bank" value="25" inputmode="numeric"><span class="unit">deg</span></div>
+        </div>
+        <div class="field">
+          <label for="crossTime">Initial time crossing the fix</label>
+          <div class="row"><input type="number" id="crossTime" value="1400" inputmode="numeric"><span class="unit mono" id="crossParsed">14:00</span></div>
+        </div>
+        <div class="field">
+          <label for="efcTime">ATC time to leave hold (EFC)</label>
+          <div class="row"><input type="number" id="efcTime" value="1418" inputmode="numeric"><span class="unit mono" id="efcParsed">14:18</span></div>
+          <div class="hint">Enter clock times as HMM/HHMM &mdash; e.g. 1440 = 14:40</div>
+        </div>
+        <div class="field">
+          <label>Number of patterns to fly</label>
+          <div class="stepper">
+            <button id="nDown" type="button">&minus;</button>
+            <div class="val" id="nVal">1</div>
+            <button id="nUp" type="button">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="override">Manual inbound override</label>
+          <div class="row"><input type="text" id="override" placeholder="blank = auto" inputmode="numeric"><span class="unit">m:ss</span></div>
+          <div class="hint">e.g. 630 = 6:30 &mdash; applies uniformly, informational only (see note)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Standard Leg Times</h2></div>
+      <div class="panel-body">
+        <div class="field">
+          <label for="alt">Holding altitude</label>
+          <div class="row"><input type="number" id="alt" value="10000" inputmode="numeric"><span class="unit">ft</span></div>
+          <div class="hint">1.0 min below 14,000&nbsp;ft &middot; 1.5 min at/above</div>
+        </div>
+        <div class="kv" id="stdKv"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== RIGHT: OUTPUTS ===================== -->
+  <div class="main">
+
+    <div class="panel">
+      <div class="panel-head"><h2>Pattern Comparison</h2><span class="tag">N = 1&ndash;4</span></div>
+      <div class="panel-body">
+        <div class="tablewrap">
+          <table id="pcTable">
+            <thead><tr><th>Metric</th><th>N&nbsp;=&nbsp;1</th><th>N&nbsp;=&nbsp;2</th><th>N&nbsp;=&nbsp;3</th><th>N&nbsp;=&nbsp;4</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="note">Amber rows (Turn&nbsp;1 / Turn&nbsp;2 / Outbound / Inbound leg time) are the key numbers to read off first, shown for every N. The green column matches your current <b>Number of patterns</b>.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Selected Scenario</h2><span class="tag" id="scenTag">N = 1</span></div>
+      <div class="panel-body">
+        <div class="kv" id="scenKv"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="ppPanel">
+      <div class="panel-head"><h2>Per-Pattern Crossing Times</h2><span class="tag">enter actuals as flown</span></div>
+      <div class="panel-body">
+        <div class="tablewrap">
+          <table id="ppTable">
+            <thead><tr>
+              <th>Pattern</th><th>Calc. crossing</th><th>Actual</th><th>Used next</th><th>Variance</th>
+              <th>Inbound to fly</th><th>Outbound to fly</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="note">Enter the <b>actual</b> crossing time once a pattern is flown (e.g. 1422 = 14:22). Every later pattern's inbound/outbound leg time is re-solved from the time left before the EFC, so the aircraft still leaves the hold on schedule on the final pattern.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Ground Track Diagram</h2><span class="tag">to scale, nm</span></div>
+      <div class="panel-body">
+        <div class="diagram-wrap"><svg id="diagram" viewBox="0 0 600 420"></svg></div>
+        <div class="legend">
+          <span><i style="background:var(--track)"></i>Ground track</span>
+          <span><i style="background:var(--wind)"></i>Wind</span>
+          <span><i style="background:var(--accent)"></i>Fix / EFC</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Wind &amp; Turn Geometry</h2></div>
+      <div class="panel-body">
+        <div class="kv" id="geomKv"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- persistence (per-viewer convenience only) ---------------- */
+  function loadSaved(){ try{ return JSON.parse(localStorage.getItem("holdtimer_state")||"null"); }catch(e){ return null; } }
+  function saveState(s){ try{ localStorage.setItem("holdtimer_state", JSON.stringify(s)); }catch(e){} }
+
+  var state = Object.assign({
+    tas:220, windDir:350, windSpd:70, cin:90, turnDir:"Right", bank:25,
+    crossRaw:1400, efcRaw:1418, N:1, overrideRaw:"", alt:10000,
+    tasAlt:6000, tasIas:200, tasOat:5,
+    actuals:[null,null,null,null], actualsRaw:["","","",""]
+  }, loadSaved()||{});
+  var isFirstLoad = !loadSaved();
+
+  /* standard-atmosphere TAS from pressure altitude / IAS / OAT (matches the Excel TAS calculator) */
+  function tasFromCalc(altFt, iasKt, oatC){
+    if(!iasKt || iasKt<=0) return null;
+    if(isNaN(oatC)) oatC = 0;
+    var Tstd = 288.15 - 0.0019812*altFt;
+    var delta = Math.pow(Tstd/288.15, 5.2559);
+    var theta = (oatC+273.15)/288.15;
+    var sigma = delta/theta;
+    if(!(sigma>0)) return null;
+    return iasKt/Math.sqrt(sigma);
+  }
+
+  /* ---------------- formatting / parsing helpers ---------------- */
+  function mod(a,n){ return ((a%n)+n)%n; }
+  function rad(d){ return d*Math.PI/180; }
+  function deg(r){ return r*180/Math.PI; }
+
+  function parseHHMMraw(v){
+    v = Math.round(v)||0;
+    var h = Math.floor(v/100), m = v%100;
+    return h*3600 + m*60;
+  }
+  function parseMSSraw(v){
+    v = Math.round(v)||0;
+    var m = Math.floor(v/100), s = v%100;
+    return m*60 + s;
+  }
+  function fmtHHMM(sec){
+    if(sec==null || isNaN(sec)) return "N/A";
+    sec = mod(Math.round(sec),86400);
+    var hh = Math.floor(sec/3600), mm = Math.floor((sec%3600)/60);
+    return String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0");
+  }
+  function fmtHHMMSS(sec){
+    if(sec==null || isNaN(sec)) return "N/A";
+    sec = mod(Math.round(sec),86400);
+    var hh=Math.floor(sec/3600), mm=Math.floor((sec%3600)/60), ss=sec%60;
+    return String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0")+":"+String(ss).padStart(2,"0");
+  }
+  function fmtMMSS(sec, signed){
+    if(sec==null || isNaN(sec)) return "N/A";
+    var sign = sec<0 ? "&minus;" : (signed ? "+" : "");
+    var a = Math.round(Math.abs(sec));
+    var m = Math.floor(a/60), s = a%60;
+    return sign+m+":"+String(s).padStart(2,"0");
+  }
+  function fmtNum(v, d){ return (v==null||isNaN(v)) ? "N/A" : v.toFixed(d); }
+
+  /* ---------------- core physics ---------------- */
+  function turnRadius(tas, bankDeg){ return (tas*tas)*0.000014571/Math.tan(rad(bankDeg)); }
+
+  function windComponents(windDirFrom, windSpd){
+    var toB = windDirFrom+180;
+    return { Wn: windSpd*Math.cos(rad(toB)), We: windSpd*Math.sin(rad(toB)) };
+  }
+  function wcaFor(course, tas, Wn, We){
+    return -deg(Math.asin((We*Math.cos(rad(course)) - Wn*Math.sin(rad(course)))/tas));
+  }
+  function gsFor(course, tas, Wn, We, wca){
+    return tas*Math.cos(rad(wca)) + (We*Math.sin(rad(course)) + Wn*Math.cos(rad(course)));
+  }
+  function turnIntegration(tas, R, Wn, We, S, Cin, Cout){
+    var t1=0, t2=0;
+    for(var th=0; th<360; th+=2){
+      var tn = tas*Math.cos(rad(th)), te = tas*Math.sin(rad(th));
+      var gs = Math.sqrt(Math.pow(tn+Wn,2)+Math.pow(te+We,2));
+      var dt = 62.83185307*R*2/gs;
+      var rel1 = mod(S*(th-Cin),360);
+      var rel2 = mod(S*(th-Cout),360);
+      if(rel1<180) t1+=dt;
+      if(rel2<180) t2+=dt;
+    }
+    return {t1:t1, t2:t2};
+  }
+
+  function geometry(s){
+    var R = turnRadius(s.tas, s.bank);
+    var S = s.turnDir==="Right" ? 1 : -1;
+    var w = windComponents(s.windDir, s.windSpd);
+    var cout = mod(s.cin+180,360);
+    var wcaIn = wcaFor(s.cin, s.tas, w.Wn, w.We);
+    var gsIn = gsFor(s.cin, s.tas, w.Wn, w.We, wcaIn);
+    var wcaOut = wcaFor(cout, s.tas, w.Wn, w.We);
+    var gsOut = gsFor(cout, s.tas, w.Wn, w.We, wcaOut);
+    var turns = turnIntegration(s.tas, R, w.Wn, w.We, S, s.cin, cout);
+    return { R:R, S:S, Wn:w.Wn, We:w.We, cin:s.cin, cout:cout, wcaIn:wcaIn, gsIn:gsIn, wcaOut:wcaOut, gsOut:gsOut,
+              turn1:turns.t1, turn2:turns.t2, combined:turns.t1+turns.t2 };
+  }
+
+  /* solve leg distance/time for a given per-pattern seconds budget */
+  function solveLeg(budgetSec, geo){
+    var legBudget = budgetSec - geo.combined;
+    if(legBudget < 0) return { feasible:false, D:null, inbound:null, outbound:null };
+    var legBudgetHr = legBudget/3600;
+    var D = legBudgetHr/(1/geo.gsIn + 1/geo.gsOut);
+    return { feasible:true, D:D, inbound: D/geo.gsIn*3600, outbound: D/geo.gsOut*3600, legBudget:legBudget };
+  }
+
+  function scenarioForN(N, geo, crossSec, efcSec, overrideSec){
+    var totalBudget = mod(efcSec-crossSec, 86400);
+    var perPattern = totalBudget/N;
+    var solved = solveLeg(perPattern, geo);
+    var out = { N:N, totalBudget:totalBudget, perPattern:perPattern, feasible:solved.feasible,
+                D:solved.D, inboundCalc:solved.inbound, outboundCalc:solved.outbound };
+    if(solved.feasible){
+      var finalInbound = (overrideSec!=null) ? overrideSec : solved.inbound;
+      out.finalInbound = finalInbound;
+      out.totalOne = geo.combined + solved.outbound + finalInbound;
+      out.totalAll = out.totalOne * N;
+      out.exit = crossSec + out.totalAll;
+      out.diff = out.exit - efcSec;
+      out.status = Math.abs(out.diff) < 3 ? "ON TIME" : (out.diff>0 ? "LATE" : "EARLY");
+    } else {
+      out.status = "NOT ACHIEVABLE";
+    }
+    return out;
+  }
+
+  /* cascading per-pattern actual/revised chain */
+  function alignToDay(actualSec, calcSec){
+    var diff = actualSec - calcSec;
+    var aligned = mod(diff + 43200, 86400) - 43200;
+    return calcSec + aligned;
+  }
+  function perPatternChain(N, geo, crossSec, efcSec, actuals){
+    var rows = [];
+    var prev = crossSec;
+    var brokenFrom = null;
+    for(var i=1; i<=N; i++){
+      var remainingN = N - (i-1);
+      var remainingBudget = efcSec - prev;
+      var revisedPP = remainingBudget/remainingN;
+      var solved = solveLeg(revisedPP, geo);
+      var row = { i:i, feasible: solved.feasible && brokenFrom===null };
+      if(!row.feasible){
+        if(brokenFrom===null) brokenFrom = i;
+        row.calc = null; row.effective = null; row.inbound=null; row.outbound=null; row.actual=null; row.variance=null;
+        rows.push(row);
+        prev = null;
+        continue;
+      }
+      var total = geo.combined + solved.outbound + solved.inbound;
+      var calc = prev + total;
+      row.calc = calc; row.inbound = solved.inbound; row.outbound = solved.outbound;
+      var act = actuals[i-1];
+      row.actual = act;
+      row.effective = (act!=null) ? alignToDay(act, calc) : calc;
+      row.variance = (act!=null) ? row.effective - calc : null;
+      rows.push(row);
+      prev = row.effective;
+    }
+    return rows;
+  }
+
+  /* ---------------- render ---------------- */
+  var els = {};
+  ["tas","windDir","windSpd","cin","bank","crossTime","efcTime","override","alt"].forEach(function(id){ els[id]=document.getElementById(id); });
+  ["tasAlt","tasIas","tasOat"].forEach(function(id){ els[id]=document.getElementById(id); });
+  var tasCalcHint = document.getElementById("tasCalcHint");
+  var crossParsed = document.getElementById("crossParsed");
+  var efcParsed = document.getElementById("efcParsed");
+  var coutDisp = document.getElementById("coutDisp");
+  var nVal = document.getElementById("nVal");
+  var pcBody = document.querySelector("#pcTable tbody");
+  var ppBody = document.querySelector("#ppTable tbody");
+  var scenKv = document.getElementById("scenKv");
+  var geomKv = document.getElementById("geomKv");
+  var stdKv = document.getElementById("stdKv");
+  var pillExit = document.getElementById("pillExit");
+  var pillStatus = document.getElementById("pillStatus");
+  var statusPill = document.getElementById("statusPill");
+  var scenTag = document.getElementById("scenTag");
+  var svg = document.getElementById("diagram");
+
+  function readInputs(){
+    state.tas = parseFloat(els.tas.value)||0;
+    state.windDir = parseFloat(els.windDir.value)||0;
+    state.windSpd = parseFloat(els.windSpd.value)||0;
+    state.cin = parseFloat(els.cin.value)||0;
+    state.bank = parseFloat(els.bank.value)||1;
+    state.crossRaw = parseFloat(els.crossTime.value)||0;
+    state.efcRaw = parseFloat(els.efcTime.value)||0;
+    state.overrideRaw = els.override.value.trim();
+    state.alt = parseFloat(els.alt.value)||0;
+    state.tasAlt = parseFloat(els.tasAlt.value)||0;
+    state.tasIas = parseFloat(els.tasIas.value); if(isNaN(state.tasIas)) state.tasIas = 0;
+    state.tasOat = parseFloat(els.tasOat.value); if(isNaN(state.tasOat)) state.tasOat = 0;
+  }
+
+  /* recompute TAS from the calculator fields and push it into the TAS input (auto-populate) */
+  function applyTasCalculator(){
+    var t = tasFromCalc(parseFloat(els.tasAlt.value)||0, parseFloat(els.tasIas.value), parseFloat(els.tasOat.value));
+    if(t!==null){
+      state.tas = t;
+      els.tas.value = Math.round(t*10)/10;
+      if(tasCalcHint) tasCalcHint.textContent = "Calculated TAS: "+(Math.round(t*10)/10)+" kt — auto-filled above. Clear IAS, or edit TAS directly, to enter TAS manually.";
+    } else if(tasCalcHint){
+      tasCalcHint.textContent = "Auto-fills TAS above from altitude + IAS + OAT (ISA standard atmosphere). Clear IAS, or edit TAS directly, to enter TAS manually.";
+    }
+  }
+
+  function kvRow(k,v,opts){
+    opts = opts||{};
+    var big = opts.big ? " big" : "";
+    return '<div class="k">'+k+'</div><div class="v'+big+' '+(opts.cls||"")+'">'+v+'</div>';
+  }
+  function kvSection(t){ return '<div class="sec">'+t+'</div>'; }
+  function kvDivider(){ return '<div class="divider"></div>'; }
+
+  function statusBadge(status){
+    var good = status==="ON TIME";
+    return '<span class="status-badge '+(good?"good":"bad")+'">'+status+'</span>';
+  }
+
+  function render(){
+    readInputs();
+    saveState(state);
+
+    var crossSec = parseHHMMraw(state.crossRaw);
+    var efcSec = parseHHMMraw(state.efcRaw);
+    var overrideSec = state.overrideRaw==="" ? null : parseMSSraw(parseFloat(state.overrideRaw));
+    var geo = geometry(state);
+    var cout = geo.cout;
+
+    coutDisp.textContent = Math.round(cout)+"°";
+    crossParsed.textContent = fmtHHMM(crossSec);
+    efcParsed.textContent = fmtHHMM(efcSec);
+    nVal.textContent = state.N;
+
+    /* ---- Pattern Comparison (N=1..4) ---- */
+    var scenarios = [1,2,3,4].map(function(n){ return scenarioForN(n, geo, crossSec, efcSec, null); });
+    var metrics = [
+      {label:"Turn 1", key:true, get:function(){ return fmtMMSS(geo.turn1); }},
+      {label:"Turn 2", key:true, get:function(){ return fmtMMSS(geo.turn2); }},
+      {label:"Outbound leg time", key:true, get:function(sc){ return sc.feasible?fmtMMSS(sc.outboundCalc):"N/A"; }},
+      {label:"Inbound leg time — FMC", key:true, get:function(sc){ return sc.feasible?fmtMMSS(sc.inboundCalc):"N/A"; }},
+      {label:"Per-pattern budget", get:function(sc){ return fmtMMSS(sc.perPattern); }},
+      {label:"Combined turns", get:function(){ return fmtMMSS(geo.combined); }},
+      {label:"Leg budget/pattern", get:function(sc){ return fmtMMSS(sc.perPattern-geo.combined,true); }},
+      {label:"Leg distance D (nm)", get:function(sc){ return sc.feasible?fmtNum(sc.D,3):"N/A"; }},
+      {label:"Total time / pattern", get:function(sc){ return sc.feasible?fmtMMSS(sc.totalOne):"N/A"; }},
+      {label:"Total time / all N", get:function(sc){ return sc.feasible?fmtMMSS(sc.totalAll):"N/A"; }},
+      {label:"Resulting exit time", get:function(sc){ return sc.feasible?fmtHHMMSS(sc.exit):"N/A"; }},
+      {label:"Δ vs EFC", get:function(sc){ return sc.feasible?fmtMMSS(sc.diff,true):"N/A"; }},
+      {label:"Inbound Δ vs N=1", get:function(sc){ return sc.feasible?fmtMMSS(sc.inboundCalc-scenarios[0].inboundCalc,true):"N/A"; }},
+      {label:"Outbound Δ vs N=1", get:function(sc){ return sc.feasible?fmtMMSS(sc.outboundCalc-scenarios[0].outboundCalc,true):"N/A"; }},
+    ];
+    var pcHtml = "";
+    metrics.forEach(function(m){
+      pcHtml += '<tr class="'+(m.key?"keyrow":"")+'"><td>'+m.label+'</td>' +
+        scenarios.map(function(sc){
+          var v = m.get(sc);
+          var cls = (sc.N===state.N) ? "selcol" : "";
+          return '<td class="'+cls+(v==="N/A"?" na":"")+'">'+v+'</td>';
+        }).join("") + '</tr>';
+    });
+    pcBody.innerHTML = pcHtml;
+
+    /* ---- Selected Scenario ---- */
+    var scen = scenarioForN(state.N, geo, crossSec, efcSec, overrideSec);
+    scenTag.textContent = "N = "+state.N;
+    var scenHtml = "";
+    scenHtml += kvRow("Per-pattern time budget", fmtMMSS(scen.perPattern));
+    if(scen.feasible){
+      scenHtml += kvRow("Leg-time budget remaining", fmtMMSS(scen.perPattern-geo.combined,true));
+      scenHtml += kvRow("Solved leg distance (D)", fmtNum(scen.D,3)+" nm");
+      scenHtml += kvRow("Calculated inbound leg time", fmtMMSS(scen.inboundCalc), {cls:"num"});
+      scenHtml += kvRow("Calculated outbound leg time", fmtMMSS(scen.outboundCalc));
+      scenHtml += kvDivider();
+      scenHtml += kvRow("Final inbound used (override applied if entered)", fmtMMSS(scen.finalInbound));
+      scenHtml += kvRow("Actual total time — one pattern", fmtMMSS(scen.totalOne));
+      scenHtml += kvRow("Actual total time — all N patterns", fmtMMSS(scen.totalAll));
+    } else {
+      scenHtml += '<div class="divider"></div><div style="grid-column:1/-1;color:var(--bad);font-weight:600">NOT ACHIEVABLE at N='+state.N+' — the two turns alone exceed the time available. Reduce patterns or ask ATC for more time.</div>';
+    }
+    scenKv.innerHTML = scenHtml;
+
+    /* ---- Per-pattern crossing times (drives the real result) ---- */
+    var chain = perPatternChain(state.N, geo, crossSec, efcSec, state.actuals);
+    var last = chain[chain.length-1];
+    var finalExit = last.feasible ? last.effective : null;
+    var finalStatus, finalDiff = null;
+    if(finalExit==null){ finalStatus = "NOT ACHIEVABLE"; }
+    else { finalDiff = finalExit - efcSec; finalStatus = Math.abs(finalDiff)<3 ? "ON TIME" : (finalDiff>0?"LATE":"EARLY"); }
+
+    pillExit.textContent = finalExit!=null ? fmtHHMMSS(finalExit) : "N/A";
+    pillStatus.textContent = finalStatus;
+    statusPill.classList.toggle("bad", finalStatus!=="ON TIME");
+
+    var ppHtml = "";
+    for(var i=1;i<=4;i++){
+      var row = chain[i-1];
+      var active = i<=state.N;
+      var dim = active ? "" : "pattern-row dim";
+      var actVal = state.actuals[i-1];
+      ppHtml += '<tr class="pattern-row '+dim+'">';
+      ppHtml += '<td>Pattern '+i+'</td>';
+      if(!active){
+        ppHtml += '<td class="na">—</td><td>—</td><td class="na">—</td><td class="na">—</td><td class="na">—</td><td class="na">—</td>';
+      } else if(!row.feasible){
+        ppHtml += '<td class="na">N/A</td><td>—</td><td class="na">N/A</td><td class="na">—</td><td class="na">N/A</td><td class="na">N/A</td>';
+      } else {
+        var vcls = row.variance==null ? "" : (row.variance>0?"variance pos":"variance neg");
+        var rawVal = state.actualsRaw[i-1] || "";
+        ppHtml += '<td>'+fmtHHMMSS(row.calc)+'</td>';
+        ppHtml += '<td><input class="actual-input" data-idx="'+(i-1)+'" inputmode="numeric" placeholder="HHMM" value="'+rawVal+'"></td>';
+        ppHtml += '<td>'+fmtHHMMSS(row.effective)+'</td>';
+        ppHtml += '<td class="'+vcls+'">'+(row.variance==null?"—":fmtMMSS(row.variance,true))+'</td>';
+        ppHtml += '<td>'+fmtMMSS(row.inbound)+'</td>';
+        ppHtml += '<td>'+fmtMMSS(row.outbound)+'</td>';
+      }
+      ppHtml += '</tr>';
+    }
+    ppBody.innerHTML = ppHtml;
+    Array.prototype.forEach.call(ppBody.querySelectorAll(".actual-input"), function(inp){
+      inp.addEventListener("change", function(){
+        var idx = parseInt(inp.dataset.idx,10);
+        var raw = inp.value.trim();
+        state.actualsRaw[idx] = raw;
+        state.actuals[idx] = raw==="" ? null : parseHHMMraw(parseFloat(raw));
+        render();
+      });
+    });
+
+    /* ---- Wind & Turn Geometry ---- */
+    var geomHtml = "";
+    geomHtml += kvRow("Turn direction sign (S)", geo.S>0 ? "+1 (right)" : "−1 (left)");
+    geomHtml += kvRow("Wind vector — North", fmtNum(geo.Wn,2)+" kt");
+    geomHtml += kvRow("Wind vector — East", fmtNum(geo.We,2)+" kt");
+    geomHtml += kvRow("Turn radius (R)", fmtNum(geo.R,3)+" nm");
+    geomHtml += kvDivider();
+    geomHtml += kvRow("WCA — inbound", fmtNum(geo.wcaIn,2)+"°");
+    geomHtml += kvRow("Groundspeed — inbound", fmtNum(geo.gsIn,1)+" kt");
+    geomHtml += kvRow("WCA — outbound", fmtNum(geo.wcaOut,2)+"°");
+    geomHtml += kvRow("Groundspeed — outbound", fmtNum(geo.gsOut,1)+" kt");
+    geomHtml += kvDivider();
+    geomHtml += kvRow("Turn 1 time", fmtMMSS(geo.turn1));
+    geomHtml += kvRow("Turn 2 time", fmtMMSS(geo.turn2));
+    geomHtml += kvRow("Combined turn time", fmtMMSS(geo.combined), {big:true});
+    geomKv.innerHTML = geomHtml;
+
+    /* ---- Standard holding leg times ---- */
+    var stdInbound = state.alt>=14000 ? 90 : 60;
+    var stdD = (stdInbound/3600)*geo.gsIn;
+    var stdOutbound = stdD/geo.gsOut*3600;
+    var stdTotal = geo.combined + stdInbound + stdOutbound;
+    var totalBudget = mod(efcSec-crossSec,86400);
+    var exactPatterns = totalBudget/stdTotal;
+    var wholePatterns = Math.floor(exactPatterns);
+    var leftover = totalBudget - wholePatterns*stdTotal;
+    var stdExit = crossSec + wholePatterns*stdTotal;
+    var stdHtml = "";
+    stdHtml += kvRow("Standard inbound leg time", fmtMMSS(stdInbound));
+    stdHtml += kvRow("Standard leg distance", fmtNum(stdD,3)+" nm");
+    stdHtml += kvRow("Standard outbound leg time", fmtMMSS(stdOutbound));
+    stdHtml += kvRow("Standard total / pattern", fmtMMSS(stdTotal), {big:true});
+    stdHtml += kvDivider();
+    stdHtml += kvRow("Exact patterns needed", exactPatterns.toFixed(2));
+    stdHtml += kvRow("Whole patterns that fit", wholePatterns, {big:true});
+    stdHtml += kvRow("Time left over", fmtMMSS(leftover));
+    stdHtml += kvRow("Resulting exit (whole patterns)", fmtHHMMSS(stdExit));
+    stdKv.innerHTML = stdHtml;
+
+    drawDiagram(geo, scen, crossSec, efcSec);
+  }
+
+  /* ---------------- diagram ---------------- */
+  function uE(bearingDeg){ return Math.sin(rad(bearingDeg)); }
+  function uN(bearingDeg){ return Math.cos(rad(bearingDeg)); }
+
+  function drawDiagram(geo, scen, crossSec, efcSec){
+    var R = geo.R, S = geo.S, Cin = geo.cin, Cout = geo.cout;
+    var D = scen.feasible ? scen.D : 0;
+    var pts = [];
+    pts.push({e:0,n:0,tag:"fix"});
+    var c1e = R*uE(Cin+90*S), c1n = R*uN(Cin+90*S);
+    for(var a=0;a<=180;a+=10){
+      pts.push({e:c1e+R*uE((Cin+S*a)-90*S), n:c1n+R*uN((Cin+S*a)-90*S)});
+    }
+    var psoE = 2*R*uE(Cin+90*S), psoN = 2*R*uN(Cin+90*S);
+    var peoE = psoE + D*uE(Cout), peoN = psoN + D*uN(Cout);
+    pts.push({e:peoE,n:peoN,tag:"outEnd"});
+    var c2e = peoE + R*uE(Cout+90*S), c2n = peoN + R*uN(Cout+90*S);
+    for(var a2=0;a2<=180;a2+=10){
+      pts.push({e:c2e+R*uE((Cout+S*a2)-90*S), n:c2n+R*uN((Cout+S*a2)-90*S)});
+    }
+    pts.push({e:0,n:0,tag:"fixClose"});
+
+    var minE=Infinity,maxE=-Infinity,minN=Infinity,maxN=-Infinity;
+    pts.forEach(function(p){ minE=Math.min(minE,p.e); maxE=Math.max(maxE,p.e); minN=Math.min(minN,p.n); maxN=Math.max(maxN,p.n); });
+    var padE=(maxE-minE)*0.28+R*1.2, padN=(maxN-minN)*0.35+R*1.6;
+    minE-=padE; maxE+=padE; minN-=padN*0.4; maxN+=padN;
+    var W=600,H=420;
+    var scale = Math.min(W/(maxE-minE||1), H/(maxN-minN||1));
+    function X(e){ return (e-minE)*scale; }
+    function Y(n){ return H-(n-minN)*scale; } // north up
+
+    var ns = "http://www.w3.org/2000/svg";
+    while(svg.firstChild) svg.removeChild(svg.firstChild);
+    svg.setAttribute("viewBox","0 0 "+W+" "+H);
+
+    function el(tag,attrs){
+      var e=document.createElementNS(ns,tag);
+      for(var k in attrs) e.setAttribute(k,attrs[k]);
+      return e;
+    }
+    var css = getComputedStyle(document.documentElement);
+    var trackColor = css.getPropertyValue("--track").trim()||"#1b3a63";
+    var windColor = css.getPropertyValue("--wind").trim()||"#b4342a";
+    var accentColor = css.getPropertyValue("--accent").trim()||"#c8791b";
+    var inkColor = css.getPropertyValue("--ink").trim()||"#12233f";
+    var gridColor = css.getPropertyValue("--grid").trim()||"#e2e8f0";
+
+    // grid
+    for(var gx=Math.ceil(minE/10)*10; gx<maxE; gx+=10){
+      svg.appendChild(el("line",{x1:X(gx),y1:0,x2:X(gx),y2:H,stroke:gridColor,"stroke-width":1}));
+    }
+    for(var gy=Math.ceil(minN/10)*10; gy<maxN; gy+=10){
+      svg.appendChild(el("line",{x1:0,y1:Y(gy),x2:W,y2:Y(gy),stroke:gridColor,"stroke-width":1}));
+    }
+
+    // ground track
+    var pathD = pts.map(function(p,i){ return (i===0?"M":"L")+X(p.e).toFixed(1)+" "+Y(p.n).toFixed(1); }).join(" ");
+    svg.appendChild(el("path",{d:pathD, fill:"none", stroke:trackColor, "stroke-width":3, "stroke-linejoin":"round","stroke-linecap":"round"}));
+
+    // wind arrow (tail above pattern, length scaled to R, not to true scale)
+    var tailE = (minE+maxE)/2, tailN = maxN - padN*0.35;
+    var toB = 0; // recompute wind-to bearing from geo Wn/We via atan2
+    var windToBearing = deg(Math.atan2(geo.We, geo.Wn));
+    var headE = tailE + 0.8*R*uE(windToBearing), headN = tailN + 0.8*R*uN(windToBearing);
+    svg.appendChild(el("line",{x1:X(tailE),y1:Y(tailN),x2:X(headE),y2:Y(headN),stroke:windColor,"stroke-width":2.5}));
+    var ang = Math.atan2(Y(headN)-Y(tailN), X(headE)-X(tailE));
+    var ah = 8;
+    var hx=X(headE), hy=Y(headN);
+    var p1x=hx-ah*Math.cos(ang-0.4), p1y=hy-ah*Math.sin(ang-0.4);
+    var p2x=hx-ah*Math.cos(ang+0.4), p2y=hy-ah*Math.sin(ang+0.4);
+    svg.appendChild(el("polygon",{points:hx+","+hy+" "+p1x+","+p1y+" "+p2x+","+p2y, fill:windColor}));
+    var windText = el("text",{x:X(headE)+10,y:Y(headN)-4,fill:windColor,"font-size":11,"font-family":"-apple-system,\"SF Pro Text\",system-ui,sans-serif","font-weight":600});
+    windText.textContent = Math.round(Math.hypot(geo.We,geo.Wn))+"kt "+String(Math.round(mod(state.windDir,360))).padStart(3,"0")+"°";
+    svg.appendChild(windText);
+
+    // compass N
+    var nE = minE+padE*0.35, nN = maxN-padN*0.12;
+    var t1 = el("text",{x:X(nE),y:Y(nN)-16,fill:inkColor,"font-size":12,"font-family":"-apple-system,\"SF Pro Display\",system-ui,sans-serif","font-weight":700,"text-anchor":"middle"});
+    t1.textContent = "N";
+    svg.appendChild(el("line",{x1:X(nE),y1:Y(nN)-6,x2:X(nE),y2:Y(nN)+14,stroke:inkColor,"stroke-width":2}));
+    svg.appendChild(el("polygon",{points:X(nE)+","+(Y(nN)-6)+" "+(X(nE)-5)+","+(Y(nN)+2)+" "+(X(nE)+5)+","+(Y(nN)+2), fill:inkColor}));
+    svg.appendChild(t1);
+
+    // fix marker
+    var fx=X(0), fy=Y(0), fr=6;
+    svg.appendChild(el("polygon",{points:fx+","+(fy-fr)+" "+(fx+fr)+","+fy+" "+fx+","+(fy+fr)+" "+(fx-fr)+","+fy, fill:accentColor}));
+
+    // aircraft glyph on inbound leg approaching fix
+    var acBearing = Cin+90*S;
+    var acE = -1.3*R*uE(Cin) + 0.35*R*uE(acBearing);
+    var acN = -1.3*R*uN(Cin) + 0.35*R*uN(acBearing);
+    var acX=X(acE), acY=Y(acN);
+    var hdg = rad(Cin);
+    var tipx=acX+10*Math.sin(hdg), tipy=acY-10*Math.cos(hdg);
+    var l1x=acX+6*Math.sin(hdg+2.5), l1y=acY-6*Math.cos(hdg+2.5);
+    var l2x=acX+6*Math.sin(hdg-2.5), l2y=acY-6*Math.cos(hdg-2.5);
+    svg.appendChild(el("polygon",{points:tipx+","+tipy+" "+l1x+","+l1y+" "+l2x+","+l2y, fill:inkColor}));
+    var acText = el("text",{x:acX,y:acY-14,fill:inkColor,"font-size":10,"font-family":"-apple-system,\"SF Pro Text\",system-ui,sans-serif","font-weight":600,"text-anchor":"middle"});
+    acText.textContent = "Aircraft";
+    svg.appendChild(acText);
+
+    // turn/leg labels
+    function label(e,n,text,bold,color){
+      var t = el("text",{x:X(e),y:Y(n),fill:color||inkColor,"font-size":bold?11.5:10.5,"font-family":"-apple-system,\"SF Pro Text\",system-ui,sans-serif","font-weight":bold?700:500});
+      t.textContent = text;
+      svg.appendChild(t);
+    }
+    var t1e = c1e + 1.35*R*uE((Cin+S*90)-90*S), t1n = c1n + 1.35*R*uN((Cin+S*90)-90*S);
+    var t2e = c2e + 1.35*R*uE((Cout+S*90)-90*S), t2n = c2n + 1.35*R*uN((Cout+S*90)-90*S);
+    label(t1e,t1n,"Turn 1: "+fmtMMSS(geo.turn1));
+    label(t2e,t2n,"Turn 2: "+fmtMMSS(geo.turn2));
+    var outMidE=(psoE+peoE)/2 + 0.5*R*uE(Cin+90*S), outMidN=(psoN+peoN)/2 + 0.5*R*uN(Cin+90*S);
+    label(outMidE,outMidN,"Outbound: "+(scen.feasible?fmtMMSS(scen.outboundCalc):"N/A"));
+    var inMidE=((peoE+2*R*uE(Cout+90*S))*0.65) - 0.5*R*uE(Cin+90*S);
+    var inMidN=((peoN+2*R*uN(Cout+90*S))*0.65) - 0.5*R*uN(Cin+90*S);
+    label(inMidE,inMidN,"Inbound: "+(scen.feasible?fmtMMSS(scen.finalInbound):"N/A"));
+
+    label(0.35*R, 1.1*R, "Cross fix: "+fmtHHMM(crossSec), true, accentColor);
+    label(0.35*R, 2.0*R, "Leave hold (EFC): "+fmtHHMM(efcSec), true, accentColor);
+  }
+
+  /* ---------------- wiring ---------------- */
+  var TAS_CALC_IDS = {tasAlt:1, tasIas:1, tasOat:1};
+  Object.keys(els).forEach(function(id){
+    if(TAS_CALC_IDS[id]){
+      els[id].addEventListener("input", function(){ applyTasCalculator(); render(); });
+    } else {
+      els[id].addEventListener("input", render);
+    }
+  });
+  document.getElementById("turnDirSeg").addEventListener("click", function(e){
+    var b = e.target.closest("button"); if(!b) return;
+    state.turnDir = b.dataset.val;
+    Array.prototype.forEach.call(this.querySelectorAll("button"), function(x){ x.classList.toggle("on", x===b); });
+    render();
+  });
+  document.getElementById("nUp").addEventListener("click", function(){ state.N=Math.min(4,state.N+1); render(); });
+  document.getElementById("nDown").addEventListener("click", function(){ state.N=Math.max(1,state.N-1); render(); });
+
+  var themeBtn = document.getElementById("themeBtn");
+  var themeOrder = ["auto","light","dark"];
+  var themeIdx = 0;
+  themeBtn.addEventListener("click", function(){
+    themeIdx = (themeIdx+1)%3;
+    var t = themeOrder[themeIdx];
+    if(t==="auto"){ document.documentElement.removeAttribute("data-theme"); themeBtn.textContent="Theme: Auto"; }
+    else { document.documentElement.setAttribute("data-theme", t); themeBtn.textContent = "Theme: "+t[0].toUpperCase()+t.slice(1); }
+  });
+
+  /* apply saved inputs to the form once, then render */
+  function applyStateToForm(){
+    els.tas.value=state.tas; els.windDir.value=state.windDir; els.windSpd.value=state.windSpd;
+    els.cin.value=state.cin; els.bank.value=state.bank; els.crossTime.value=state.crossRaw;
+    els.efcTime.value=state.efcRaw; els.alt.value=state.alt;
+    els.tasAlt.value=state.tasAlt; els.tasIas.value=state.tasIas; els.tasOat.value=state.tasOat;
+    var seg = document.getElementById("turnDirSeg");
+    Array.prototype.forEach.call(seg.querySelectorAll("button"), function(b){ b.classList.toggle("on", b.dataset.val===state.turnDir); });
+  }
+  applyStateToForm();
+  if(isFirstLoad) applyTasCalculator();
+  render();
+
+})();
+</script>
+</body>
+</html>
