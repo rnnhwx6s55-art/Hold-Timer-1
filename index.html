@@ -191,6 +191,9 @@
   .scan-tbl td canvas{ max-width:130px; max-height:40px; border:1px solid var(--border); border-radius:4px; display:block; }
   .scan-tbl input, .scan-tbl select{ width:100%; font-size:15px; padding:6px 8px; border:1px solid var(--border); border-radius:7px; background:var(--panel); color:var(--ink); }
   .scan-tbl tr.low input{ border-color:var(--bad); }
+  .scan-tog{ margin-left:auto; font-size:12px; font-weight:600; padding:5px 12px; border-radius:999px; border:1px solid rgba(255,255,255,.35); background:rgba(255,255,255,.1); color:#fff; cursor:pointer; }
+  .slot small{ font-weight:500; color:var(--ink-soft); }
+  #scanPanel .panel-head .tag{ margin-left:8px; }
 </style>
 </head>
 <body>
@@ -209,13 +212,14 @@
   <!-- ===================== LEFT: INPUTS ===================== -->
   <div class="stack">
     <div class="panel" id="scanPanel">
-      <div class="panel-head"><h2>Scan photos</h2><span class="tag">offline OCR</span></div>
-      <div class="panel-body">
+      <div class="panel-head"><h2>Scan photos</h2><span class="tag" id="scanSum">offline OCR</span><button type="button" id="scanToggle" class="scan-tog" aria-expanded="true">Minimise</button></div>
+      <div class="panel-body" id="scanBody">
         <div class="hint" style="margin-top:0">Photograph each screen, pick the photos, tap <b>Scan</b>. Angle and size don't matter &mdash; the screen is found and straightened. Everything runs on this device.</div>
         <div class="scan-slots">
           <label class="slot"><span>CDU HOLD page</span><input type="file" accept="image/*" data-kind="cdu"><em data-st="cdu">no photo</em></label>
           <label class="slot"><span>ND</span><input type="file" accept="image/*" data-kind="nd"><em data-st="nd">no photo</em></label>
           <label class="slot"><span>PFD</span><input type="file" accept="image/*" data-kind="pfd"><em data-st="pfd">no photo</em></label>
+          <label class="slot"><span>CDU PROGRESS 2/4 <small>(optional: SAT, wind)</small></span><input type="file" accept="image/*" data-kind="prog"><em data-st="prog">no photo</em></label>
         </div>
         <button type="button" class="scan-btn" id="scanBtn">Scan</button>
         <div id="scanMsg" class="hint"></div>
@@ -1233,6 +1237,12 @@ var ScanOCR = (function(){
       inbd:  { box:[55,405,560,470],    wl:"0123456789°/RLTURNØ", sc:1.5 },
       best:  { box:[880,640,1110,695],  wl:"0123456789KT",    sc:1.5 }
     }},
+    prog: { label:"CDU PROGRESS 2/4", kind:"dark", W:1200, H:900, expand:1.02, aspect:[1.1,1.75], fields:{
+      wind:  { box:[30,275,420,385],    wl:"0123456789\u00b0/",   sc:1.5 },
+      sat:   { box:[570,275,815,385],   wl:"0123456789-+\u00b0CcØ", sc:1.5 },
+      dev:   { box:[830,275,1110,385],  wl:"0123456789-+\u00b0CcØ", sc:1.5 },
+      tas:   { box:[850,535,1090,620],  wl:"0123456789KT",    sc:1.5 }
+    }},
     nd: { label:"ND", kind:"dark", W:1000, H:1000, expand:1.02, aspect:[0.8,1.25], fields:{
       tl:    { box:[0,28,330,142],      wl:"", sc:2.5, gamma:3, bands:["","0123456789\u00b0/"] },
       trk:   { box:[430,45,560,112],    wl:"0123456789",      sc:2.5 }
@@ -1418,6 +1428,12 @@ var ScanOCR = (function(){
       inbd: function(t){ t=fixZero(t); var c=/(\d{3})/.exec(t); var d=/([RL])\s*T?U?R?N?\s*$/.exec(t) || /\/\s*([RL])/.exec(t);
               return c? {crs:+c[1], dir:d?(d[1]==="R"?"Right":"Left"):null} : null; },
       best: function(t){ var m=/(\d{3})/.exec(t); return m?+m[1]:null; }
+    },
+    prog: {
+      wind: function(t){ t=fixZero(t); var m=/(\d{3})\D{0,3}\/\s*(\d{1,3})/.exec(t); return m?{dir:+m[1],spd:+m[2]}:null; },
+      sat:  function(t){ t=fixZero(t); var m=/(\d{1,2})\s*\u00b0/.exec(t) || /(\d{1,2})\D*$/.exec(t); if(!m) return null; var neg=/-/.test(t.slice(0,m.index+1)); return (neg?-1:1)*(+m[1]); },
+      dev:  function(t){ t=fixZero(t); var m=/([-+])\s*(\d{1,2})/.exec(t) || /(\d{1,2})/.exec(t); if(!m) return null; var v=m.length===3?(m[1]==="-"?-1:1)*(+m[2]):+m[1]; return Math.abs(v)>40?null:v; },
+      tas:  function(t){ var m=/(\d{3})/.exec(t); return m?+m[1]:null; }
     },
     nd: {
       tl:   function(t){
@@ -1678,7 +1694,7 @@ I.prototype.getWordFontAttributes=function(){var a=new Ai,b=this.WordFontAttribu
 /* ===== Scan photos: UI glue (runs after the app IIFE; uses window.HT hooks) ===== */
 (function(){
   "use strict";
-  var files={cdu:null,nd:null,pfd:null}, quads={}, imgs={}, results={}, loaded=false;
+  var files={cdu:null,nd:null,pfd:null,prog:null}, quads={}, imgs={}, results={}, loaded=false;
   var $=function(id){return document.getElementById(id);};
   var msg=$("scanMsg");
   function setMsg(t){ msg.textContent=t; }
@@ -1715,14 +1731,14 @@ I.prototype.getWordFontAttributes=function(){var a=new Ai,b=this.WordFontAttribu
     });
   });
 
-  var KIND_LABEL={cdu:"CDU HOLD page",nd:"ND",pfd:"PFD"};
+  var KIND_LABEL={cdu:"CDU HOLD page",nd:"ND",pfd:"PFD",prog:"CDU PROGRESS 2/4"};
 
   $("scanBtn").addEventListener("click", async function(){
     var btn=this; btn.disabled=true; $("scanReview").style.display="none"; $("scanAdj").innerHTML="";
     try{
-      if(!files.cdu && !files.nd && !files.pfd){ setMsg("Choose at least one photo first."); btn.disabled=false; return; }
+      if(!files.cdu && !files.nd && !files.pfd && !files.prog){ setMsg("Choose at least one photo first."); btn.disabled=false; return; }
       await ensureLoaded();
-      for(var k of ["cdu","nd","pfd"]){
+      for(var k of ["cdu","nd","pfd","prog"]){
         if(!files[k]) continue;
         setMsg("Reading "+KIND_LABEL[k]+"…");
         if(!imgs[k]) imgs[k]=await loadPhoto(files[k]);
@@ -1772,7 +1788,7 @@ I.prototype.getWordFontAttributes=function(){var a=new Ai,b=this.WordFontAttribu
     rows.push({key:key,label:label,val:val,thumb:thumb,opts:opts});
   }
   function showReview(){
-    rows=[]; var r=results, cdu=r.cdu||{}, nd=r.nd||{}, pfd=r.pfd||{};
+    rows=[]; var r=results, cdu=r.cdu||{}, nd=r.nd||{}, pfd=r.pfd||{}, prog=r.prog||{};
     var inbd=cdu.inbd&&cdu.inbd.value, spd=(cdu.spd&&cdu.spd.value)||(cdu.best&&cdu.best.value);
     var tl=nd.tl&&nd.tl.value, eta=cdu.eta&&cdu.eta.value, efc=cdu.efc&&cdu.efc.value;
     addRow("cin","Inbound course (°)", inbd?inbd.crs:(nd.trk&&nd.trk.value), (cdu.inbd&&cdu.inbd.thumb)||(nd.trk&&nd.trk.thumb), {src:cdu.inbd});
@@ -1780,11 +1796,14 @@ I.prototype.getWordFontAttributes=function(){var a=new Ai,b=this.WordFontAttribu
     addRow("ias","Hold IAS (kt)", spd, (cdu.spd&&cdu.spd.thumb)||(cdu.best&&cdu.best.thumb));
     addRow("eta","Fix ETA (HHMM)", eta?eta.hhmm:"", cdu.eta&&cdu.eta.thumb);
     addRow("efc","EFC (HHMM)", efc?efc.hhmm:"", cdu.efc&&cdu.efc.thumb);
-    addRow("wdir","Wind from (°)", tl&&tl.wind?tl.wind.dir:"", nd.tl&&nd.tl.thumb);
-    addRow("wspd","Wind speed (kt)", tl&&tl.wind?tl.wind.spd:"", nd.tl&&nd.tl.thumb);
+    var pw=prog.wind&&prog.wind.value, wsrc=pw?prog.wind:nd.tl, wv=pw||(tl&&tl.wind)||null;
+    addRow("wdir","Wind from (°)", wv?wv.dir:"", wsrc&&wsrc.thumb);
+    addRow("wspd","Wind speed (kt)", wv?wv.spd:"", wsrc&&wsrc.thumb);
     addRow("alt","Indicated alt (ft)", pfd.alt&&pfd.alt.value||"", pfd.alt&&pfd.alt.thumb);
     addRow("baro","Baro setting (hPa or inHg×100)", pfd.baro&&pfd.baro.value||"", pfd.baro&&pfd.baro.thumb);
-    addRow("oat","OAT / SAT (°C) — blank = ISA", "", null, {neg:true});
+    var psat=prog.sat&&prog.sat.value, pdev=prog.dev&&prog.dev.value;
+    addRow("oat","SAT at hold level (°C) — blank = use ISA dev / ISA", (psat===null||psat===undefined)?"":psat, prog.sat&&prog.sat.thumb, {neg:true});
+    addRow("dev","ISA deviation (°C)", (pdev===null||pdev===undefined)?"":pdev, prog.dev&&prog.dev.thumb, {neg:true});
     var tb=$("scanRows"); tb.innerHTML="";
     rows.forEach(function(rw){
       var tr=document.createElement("tr"), td0=document.createElement("td"), td1=document.createElement("td"), td2=document.createElement("td");
@@ -1809,15 +1828,24 @@ I.prototype.getWordFontAttributes=function(){var a=new Ai,b=this.WordFontAttribu
   function updateCalc(){
     var pa=pressureAlt(), t=$("scanCalc"), oat=g("oat");
     if(pa===null){ t.textContent="No altitude read: TAS calculator altitude will be left unchanged."; return; }
-    var isa=15-1.9812*pa/1000;
-    t.textContent="Pressure altitude "+Math.round(pa)+" ft. "+(oat===null?"No SAT given — ISA assumed ("+Math.round(isa)+"°C), so TAS is an estimate. Enter SAT above (CDU PROGRESS or EICAS) for a better figure.":"Using OAT "+oat+"°C.");
+    var isa=15-1.9812*pa/1000, dev=g("dev");
+    t.textContent="Pressure altitude "+Math.round(pa)+" ft. "+(oat!==null?"Using SAT "+oat+"°C. (Use the SAT read at the hold level — blank it if the photo was taken at a different altitude.)":dev!==null?"Using ISA "+Math.round(isa)+"°C "+(dev>=0?"+":"")+dev+" = "+Math.round(isa+dev)+"°C.":"No SAT given — ISA assumed ("+Math.round(isa)+"°C), so TAS is an estimate. Add a CDU PROGRESS 2/4 photo or type the SAT.");
   }
   $("scanApply").addEventListener("click", function(){
-    var pa=pressureAlt(), oat=g("oat");
+    var pa=pressureAlt(), oat=g("oat"), dev=g("dev");
+    if(oat===null && dev!==null && pa!==null) oat=Math.round((15-1.9812*pa/1000+dev)*10)/10;
     var v={ cin:g("cin"), turn:g("turn"), ias:g("ias"), eta:g("eta"), efc:g("efc"), wdir:g("wdir"), wspd:g("wspd"), pa:pa, oat:oat!==null?oat:(pa!==null?Math.round((15-1.9812*pa/1000)*10)/10:null) };
-    window.HT.apply(v); setMsg("Applied. Scroll up to the inputs and results.");
+    window.HT.apply(v); setMsg("Applied.");
+    setCollapsed(true,"Applied ✓");
     window.scrollTo({top:0,behavior:"smooth"});
   });
+  /* ----- minimise / recall ----- */
+  var tog=$("scanToggle"), body=$("scanBody"), sum=$("scanSum");
+  function setCollapsed(c,label){
+    body.style.display=c?"none":""; tog.textContent=c?"Show photos":"Minimise"; tog.setAttribute("aria-expanded",c?"false":"true");
+    if(label) sum.textContent=label; else if(!c) sum.textContent="offline OCR";
+  }
+  tog.addEventListener("click",function(){ var hide=body.style.display!=="none"; setCollapsed(hide, hide&&Object.keys(results).length?"Scanned":null); });
 })();
 </script>
 </body>
