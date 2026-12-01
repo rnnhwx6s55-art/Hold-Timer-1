@@ -99,7 +99,8 @@
   .panel-head h2{ margin:0; font-size:15px; text-transform:uppercase; letter-spacing:.07em; font-weight:600; }
   .panel-head .tag{ font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:#aebcd0; border:1px solid rgba(255,255,255,.2); padding:2px 7px; border-radius:999px; }
   .panel-body{ padding:14px; }
-  .stack{ position:sticky; top:calc(64px + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; gap:16px; }
+  .stack{ position:static; display:flex; flex-direction:column; gap:16px; }
+  @media (min-width: 881px){ .stack{ position:sticky; top:calc(64px + env(safe-area-inset-top,0px)); max-height:calc(100vh - 80px); overflow-y:auto; -webkit-overflow-scrolling:touch; } }
   .main{ display:flex; flex-direction:column; gap:16px; min-width:0; }
 
   /* ---------- inputs ---------- */
